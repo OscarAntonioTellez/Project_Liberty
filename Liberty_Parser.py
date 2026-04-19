@@ -26,3 +26,24 @@ else:
     choice = int(input("\nEnter the number of the cell you want to visualize: ")) - 1
     selected_cell = cells[choice]
     print(f"\nYou selected: {selected_cell.args[0]}")
+
+    # Get all output pins for the selected cell
+    pins = [pin for pin in selected_cell.get_groups("pin") 
+            if pin.get_attribute("direction") and 
+            pin.get_attribute("direction") == "output"]
+
+    if len(pins) == 0:
+        print("Error: No output pins found for this cell.")
+    elif len(pins) == 1:
+        # Only one output pin, select it automatically
+        selected_pin = pins[0]
+        print(f"\nOutput pin: {selected_pin.args[0]} (auto-selected, only one available)")
+    else:
+        # Multiple output pins, let the user choose
+        print("\nAvailable output pins:")
+        for i, pin in enumerate(pins):
+            print(f"  {i + 1}. {pin.args[0]}")
+        
+        choice = int(input("\nEnter the number of the pin you want: ")) - 1
+        selected_pin = pins[choice]
+        print(f"\nYou selected pin: {selected_pin.args[0]}")
