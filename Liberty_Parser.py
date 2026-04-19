@@ -1,6 +1,8 @@
 #Be sure to pip install liberty-parser matplotlib scipy numpy
 
 from liberty.parser import parse_liberty
+import matplotlib.pyplot as plt
+import numpy as np
 import os
 
 # Ask the user for the file name
@@ -74,3 +76,134 @@ else:
         related_pin = selected_timing.get_attribute("related_pin")
         timing_sense = selected_timing.get_attribute("timing_sense")
         print(f"\nYou selected: {selected_table_name} (related pin: {related_pin}, timing sense: {timing_sense})")
+
+        # Extract index_1 and index_2 (the axis values)
+index_1 = [float(x) for x in selected_table.get_array("index_1")[0]]
+index_2 = [float(x) for x in selected_table.get_array("index_2")[0]]
+
+# Extract the values matrix
+values_raw = selected_table.get_array("values")
+values = np.array([[float(x) for x in row] for row in values_raw])
+
+# Print to verify
+print("\nIndex 1 (input slew):", index_1)
+print("Index 2 (output capacitance):", index_2)
+print("Values matrix:")
+print(values)
+
+# Interpolation
+
+def lagrange_interpolate(x_points, y_points, x):
+    """Evaluate Lagrange interpolating polynomial at x."""
+    n = len(x_points)
+    result = 0.0
+    for i in range(n):
+        term = y_points[i]
+        for j in range(n):
+            if i != j:
+                term *= (x - x_points[j]) / (x_points[i] - x_points[j])
+        result += term
+    return result
+
+def cubic_spline_coefficients(x, y):
+    """Compute natural cubic spline coefficients for given points."""
+    n = len(x)
+    h = [x[i+1] - x[i] for i in range(n-1)]
+    
+    # Build tridiagonal system
+    A = np.zeros((n, n))
+    b = np.zeros(n)
+    
+    A[0][0] = 1
+    A[n-1][n-1] = 1
+    
+    for i in range(1, n-1):
+        A[i][i-1] = h[i-1]
+        A[i][i]   = 2 * (h[i-1] + h[i])
+        A[i][i+1] = h[i]
+        b[i] = 3 * ((y[i+1] - y[i]) / h[i] - (y[i] - y[i-1]) / h[i-1])
+    
+    # Solve for c coefficients
+    c = np.linalg.solve(A, b)
+    
+    # Solve for b and d coefficients
+    b_coef = np.zeros(n-1)
+    d_coef = np.zeros(n-1)
+    for i in range(n-1):
+        d_coef[i] = (c[i+1] - c[i]) / (3 * h[i])
+        b_coef[i] = (y[i+1] - y[i]) / h[i] - h[i] * (2*c[i] + c[i+1]) / 3
+    
+    return b_coef, c, d_coef
+
+def cubic_spline_evaluate(x_points, y_points, b, c, d, x):
+    """Evaluate cubic spline at point x."""
+    n = len(x_points)
+    # Find the right interval
+    i = n - 2
+    for k in range(n-1):
+        if x <= x_points[k+1]:
+            i = k
+            break
+    dx = x - x_points[i]
+    return y_points[i] + b[i]*dx + c[i]*dx**2 + d[i]*dx**3
+
+# Create dense grid
+index_1_dense = np.linspace(min(index_1), max(index_1), len(index_1) * 10)
+index_2_dense = np.linspace(min(index_2), max(index_2), len(index_2) * 10)
+X, Y = np.meshgrid(index_2_dense, index_1_dense)
+
+# --- Lagrange Interpolation ---
+print("Running Lagrange interpolation...")
+Z_lagrange = np.zeros((len(index_1_dense), len(index_2_dense)))
+for i, s in enumerate(index_1_dense):
+    for j, c in enumerate(index_2_dense):
+        # First interpolate along index_2 for each index_1 row
+        row_interp = [lagrange_interpolate(index_2, list(values[k, :]), c) for k in range(len(index_1))]
+        # Then interpolate along index_1
+        Z_lagrange[i, j] = lagrange_interpolate(index_1, row_interp, s)
+
+# --- Cubic Spline Interpolation ---
+print("Running cubic spline interpolation...")
+Z_spline = np.zeros((len(index_1_dense), len(index_2_dense)))
+for j, c in enumerate(index_2_dense):
+    # Interpolate along index_1 for each index_2 column
+    col_values = [lagrange_interpolate(index_2, list(values[k, :]), c) for k in range(len(index_1))]
+    b_coef, c_coef, d_coef = cubic_spline_coefficients(index_1, col_values)
+    for i, s in enumerate(index_1_dense):
+        Z_spline[i, j] = cubic_spline_evaluate(index_1, col_values, b_coef, c_coef, d_coef, s)
+
+print("Interpolation complete!")
+
+fig = plt.figure(figsize=(12, 6))
+
+# Ask for prefered method
+
+print("\nInterpolation methods:")
+print("  1. Spline")
+print("  2. Lagrange")
+method_choice = int(input("\nSelect an interpolation method: "))
+
+if method_choice == 1:
+    Z = Z_spline
+    method_name = "Spline"
+else:
+    Z = Z_lagrange
+    method_name = "Lagrange"
+
+# --- Plot the selected interpolation method ---
+ax = fig.add_subplot(111, projection='3d')
+ax.plot_wireframe(X, Y, Z, color='blue', linewidth=0.5)
+
+# Plot the original data points on top
+X_orig, Y_orig = np.meshgrid(index_2, index_1)
+ax.scatter(X_orig, Y_orig, values, color='red', s=20, zorder=5, label='Original data points')
+
+# Labels and title
+ax.set_xlabel("Output Capacitance")
+ax.set_ylabel("Input Slew Rate")
+ax.set_zlabel("Timing Value (ns)")
+ax.set_title(f"{selected_cell.args[0]} | Pin: {selected_pin.args[0]} | {selected_table_name} | {method_name} Interpolation")
+ax.legend()
+
+plt.tight_layout()
+plt.show()
