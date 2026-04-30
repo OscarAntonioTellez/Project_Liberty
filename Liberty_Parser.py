@@ -183,19 +183,89 @@ else:
         Z = Z_lagrange
         method_name = "Lagrange"
 
+    # --- Accuracy Report ---
+        print("\n--- Accuracy Report ---")
+        lagrange_pass = True
+        spline_pass = True
+
+        for i, s in enumerate(index_1):
+            for j, c in enumerate(index_2):
+                actual = values[i, j]
+
+                # Check Lagrange
+                lagrange_val = lagrange_interpolate(index_1, 
+                    [lagrange_interpolate(index_2, list(values[k, :]), c) for k in range(len(index_1))], s)
+                lagrange_error = abs(lagrange_val - actual) / abs(actual) * 100 if actual != 0 else 0
+                if lagrange_error > 1.0:
+                    print(f"  FAIL (Lagrange) at slew={s}, cap={c}: expected {actual:.4f}, got {lagrange_val:.4f}, error={lagrange_error:.2f}%")
+                    lagrange_pass = False
+
+                # Check Spline
+                col_vals = [lagrange_interpolate(index_2, list(values[k, :]), c) for k in range(len(index_1))]
+                b_coef, c_coef, d_coef = cubic_spline_coefficients(index_1, col_vals)
+                spline_val = cubic_spline_evaluate(index_1, col_vals, b_coef, c_coef, d_coef, s)
+                spline_error = abs(spline_val - actual) / abs(actual) * 100 if actual != 0 else 0
+                if spline_error > 1.0:
+                    print(f"  FAIL (Spline) at slew={s}, cap={c}: expected {actual:.4f}, got {spline_val:.4f}, error={spline_error:.2f}%")
+                    spline_pass = False
+
+        print(f"  Lagrange: {'PASS' if lagrange_pass else 'FAIL'}")
+        print(f"  Spline:   {'PASS' if spline_pass else 'FAIL'}")
+        print("-----------------------")
+
+    # --- Method Comparison ---
+        print("\n--- Method Comparison ---")
+        
+        max_diff = 0.0
+        avg_diff = 0.0
+        count = 0
+
+        for i in range(len(index_1_dense)):
+            for j in range(len(index_2_dense)):
+                diff = abs(Z_lagrange[i, j] - Z_spline[i, j])
+                avg_diff += diff
+                count += 1
+                if diff > max_diff:
+                    max_diff = diff
+
+        avg_diff /= count
+
+        print(f"  Max difference between methods:     {max_diff:.6f} ns")
+        print(f"  Average difference between methods: {avg_diff:.6f} ns")
+
+        if max_diff < 0.001:
+            print("  Verdict: Both methods agree closely — either is reliable for this table.")
+        elif max_diff < 0.01:
+            print("  Verdict: Minor differences detected — spline is likely smoother.")
+        else:
+            print("  Verdict: Notable differences detected — review plot carefully.")
+        
+        print("-------------------------")
+
     # --- Plot ---
-    fig = plt.figure(figsize=(12, 6))
-    ax = fig.add_subplot(111, projection='3d')
-    ax.plot_wireframe(X, Y, Z, color='blue', linewidth=0.5)
+    fig = plt.figure(figsize=(16, 6))
 
+    # --- Spline Plot ---
+    ax1 = fig.add_subplot(121, projection='3d')
+    ax1.plot_wireframe(X, Y, Z_spline, color='blue', linewidth=0.5)
     X_orig, Y_orig = np.meshgrid(index_2, index_1)
-    ax.scatter(X_orig, Y_orig, values, color='red', s=20, zorder=5, label='Original data points')
+    ax1.scatter(X_orig, Y_orig, values, color='red', s=20, zorder=5, label='Original data points')
+    ax1.set_xlabel("Output Capacitance")
+    ax1.set_ylabel("Input Slew Rate")
+    ax1.set_zlabel("Timing Value (ns)")
+    ax1.set_title(f"{selected_cell.args[0]} | Pin: {selected_pin.args[0]}\n{selected_table_name} | Spline")
+    ax1.legend()
 
-    ax.set_xlabel("Output Capacitance")
-    ax.set_ylabel("Input Slew Rate")
-    ax.set_zlabel("Timing Value (ns)")
-    ax.set_title(f"{selected_cell.args[0]} | Pin: {selected_pin.args[0]} | {selected_table_name} | {method_name} Interpolation")
-    ax.legend()
+    # --- Lagrange Plot ---
+    ax2 = fig.add_subplot(122, projection='3d')
+    ax2.plot_wireframe(X, Y, Z_lagrange, color='green', linewidth=0.5)
+    ax2.scatter(X_orig, Y_orig, values, color='red', s=20, zorder=5, label='Original data points')
+    ax2.set_xlabel("Output Capacitance")
+    ax2.set_ylabel("Input Slew Rate")
+    ax2.set_zlabel("Timing Value (ns)")
+    ax2.set_title(f"{selected_cell.args[0]} | Pin: {selected_pin.args[0]}\n{selected_table_name} | Lagrange")
+    ax2.legend()
 
+    plt.suptitle(f"Interpolation Comparison — {selected_cell.args[0]} | {selected_table_name}", fontsize=13)
     plt.tight_layout()
     plt.show()
