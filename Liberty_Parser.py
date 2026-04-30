@@ -5,6 +5,18 @@ import matplotlib.pyplot as plt
 import numpy as np
 import os
 
+def get_user_choice(prompt, min_val, max_val):
+  
+    while True:
+        try:
+            choice = int(input(prompt))
+            if min_val <= choice <= max_val:
+                return choice
+            else:
+                print(f"Please enter a number between {min_val} and {max_val}.")
+        except ValueError:
+            print("Invalid input. Please enter a number.")
+
 # Ask the user for the file name
 file_name = input("Enter the Liberty file name (e.g. my_file.lib): ")
 
@@ -25,7 +37,7 @@ else:
         print(f"  {i + 1}. {cell.args[0]}")
 
     # Ask the user to pick a cell
-    choice = int(input("\nEnter the number of the cell you want to visualize: ")) - 1
+    choice = get_user_choice("\nEnter the number of the cell you want to visualize: ", 1, len(cells)) - 1
     selected_cell = cells[choice]
     print(f"\nYou selected: {selected_cell.args[0]}")
 
@@ -46,7 +58,7 @@ else:
         for i, pin in enumerate(pins):
             print(f"  {i + 1}. {pin.args[0]}")
         
-        choice = int(input("\nEnter the number of the pin you want: ")) - 1
+        choice = get_user_choice("\nEnter the number of the pin you want to visualize: ", 1, len(cells)) - 1
         selected_pin = pins[choice]
         print(f"\nYou selected pin: {selected_pin.args[0]}")
 
@@ -70,7 +82,7 @@ else:
             timing_sense = timing.get_attribute("timing_sense")
             print(f"  {i + 1}. {table_name} (related pin: {related_pin}, timing sense: {timing_sense})")
 
-        choice = int(input("\nEnter the number of the table you want to visualize: ")) - 1
+        choice = get_user_choice("\nEnter the number of the table you want to visualize: ", 1, len(cells)) - 1
         selected_table_name, selected_timing, selected_table = table_options[choice]
         
         related_pin = selected_timing.get_attribute("related_pin")
@@ -181,7 +193,7 @@ fig = plt.figure(figsize=(12, 6))
 print("\nInterpolation methods:")
 print("  1. Spline")
 print("  2. Lagrange")
-method_choice = int(input("\nSelect an interpolation method: "))
+method_choice = get_user_choice("\nSelect an interpolation method: ", 1, 2)
 
 if method_choice == 1:
     Z = Z_spline
