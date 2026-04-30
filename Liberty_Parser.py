@@ -48,6 +48,7 @@ else:
 
     if len(pins) == 0:
         print("Error: No output pins found for this cell.")
+        exit()
     elif len(pins) == 1:
         # Only one output pin, select it automatically
         selected_pin = pins[0]
